@@ -1,0 +1,135 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ITT440 Network Programming – Group Project
+# Multi-User Chat Application with Docker
+#
+# Containers:
+#   db            → MySQL 8 database
+#   server-python → Python TCP socket server  (port 5001)
+#   server-c      → C TCP socket server       (port 5002)
+#   client-python → Python socket client + Web UI (port 8080)
+#   client-c      → C socket client (background worker)
+#
+# All containers share the "chatnet" bridge network so they resolve each
+# other by service name (e.g. server_host=server-python).
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── 1. Database ─────────────────────────────────────────────────────────────
+  db:
+    image: mysql:8.0
+    container_name: itt440_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE:      chatdb
+      MYSQL_USER:          appuser
+      MYSQL_PASSWORD:      apppass
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "3306:3306"          # expose for optional local inspection
+    networks:
+      - chatnet
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uappuser", "-papppass"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── 2. Python Socket Server ─────────────────────────────────────────────────
+  server-python:
+    build:
+      context: ./server-python
+      dockerfile: Dockerfile
+    container_name: itt440_server_python
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_USER: appuser
+      DB_PASS: apppass
+      DB_NAME: chatdb
+    ports:
+      - "5001:5001"
+    networks:
+      - chatnet
+
+  # ── 3. C Socket Server ──────────────────────────────────────────────────────
+  server-c:
+    build:
+      context: ./server-c
+      dockerfile: Dockerfile
+    container_name: itt440_server_c
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5002:5002"
+    networks:
+      - chatnet
+
+  # ── 4. Python Socket Client (+ Web UI) ─────────────────────────────────────
+  client-python:
+    build:
+      context: ./client-python
+      dockerfile: Dockerfile
+    container_name: itt440_client_python
+    restart: unless-stopped
+    depends_on:
+      - server-python
+    environment:
+      SERVER_HOST: server-python
+      SERVER_PORT: "5001"
+      WEB_PORT:    "8080"
+      CLIENT_USER: WebUser
+    ports:
+      - "8080:8080"          # Chat Web UI accessible at http://localhost:8080
+    networks:
+      - chatnet
+
+  # ── 5. C Socket Client (background worker) ──────────────────────────────────
+  client-c:
+    build:
+      context: ./client-c
+      dockerfile: Dockerfile
+    container_name: itt440_client_c
+    restart: unless-stopped
+    depends_on:
+      - server-c
+    networks:
+      - chatnet
+
+# ── 6. Second Python Socket Client (User 2) ─────────────────────────────────
+  client-python2:
+    build:
+      context: ./client-python
+      dockerfile: Dockerfile
+    container_name: itt440_client_python2
+    restart: unless-stopped
+    depends_on:
+      - server-python
+    environment:
+      SERVER_HOST: server-python
+      SERVER_PORT: "5001"
+      WEB_PORT:    "8081"
+      CLIENT_USER: WebUser2
+    ports:
+      - "8081:8081"          
+    networks:
+      - chatnet
+
+# ── Volumes & Networks ────────────────────────────────────────────────────────
+volumes:
+  db_data:
+
+networks:
+  chatnet:
+    driver: bridge
+    name: itt440_chatnet

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ITT440 :: Command Terminal Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --void: #0a0c09; --panel: #12150f; --hairline: #2a3326; --phosphor: #d4ffe0; --green: #39ff6a; --green-dim: #1f8a3e; --amber: #ff6b4a; --muted: #5d6b58; --font: 'JetBrains Mono', monospace; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--void); color: var(--phosphor); font-family: var(--font); height: 100%; overflow: hidden; }
+  body { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 100vh; }
+  body::before { content: ''; position: fixed; inset: 0; background: repeating-linear-gradient(0deg, rgba(57,255,106,0.02) 0px, rgba(57,255,106,0.02) 1px, transparent 1px, transparent 3px); pointer-events: none; z-index: 50; }
+  #rail { background: var(--panel); border-right: 1px solid var(--hairline); padding: 18px 16px; display: flex; flex-direction: column; gap: 22px; overflow-y: auto; }
+  .brand { display: flex; flex-direction: column; gap: 2px; padding-bottom: 16px; border-bottom: 1px dashed var(--hairline); }
+  .brand .tag { font-size: 0.62rem; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+  .brand h1 { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; color: var(--green); }
+  .rail-section .label { font-size: 0.62rem; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; }
+  .link-row { display: flex; align-items: center; gap: 8px; font-size: 0.74rem; padding: 5px 0; color: var(--phosphor); }
+  .pulse-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); flex-shrink: 0; }
+  .pulse-dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-box { border: 1px solid var(--hairline); padding: 8px 10px; background: rgba(57,255,106,0.02); }
+  .stat-box .n { font-size: 1.3rem; font-weight: 700; color: var(--green); line-height: 1.1; }
+  .stat-box .l { font-size: 0.6rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 3px; }
+  #main { display: flex; flex-direction: column; height: 100vh; min-width: 0; }
+  #feed-header { padding: 14px 22px; border-bottom: 1px solid var(--hairline); display: flex; align-items: baseline; gap: 14px; }
+  #name-field { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  #uname { background: transparent; border: none; border-bottom: 1px solid var(--hairline); color: var(--green); font-family: var(--font); font-size: 0.72rem; padding: 2px 4px; width: 110px; outline: none; }
+  #feed { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 2px; }
+  .line { display: flex; gap: 10px; font-size: 0.82rem; line-height: 1.7; padding: 2px 0; animation: materialize .15s ease-out; }
+  @keyframes materialize { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+  .line .ts { color: var(--muted); flex-shrink: 0; }
+  .line .who { flex-shrink: 0; font-weight: 600; }
+  .line .who.self { color: var(--green); }
+  .line .who.other { color: #7ab8ff; }
+  .line .sys { color: var(--amber); }
+  #composer { border-top: 1px solid var(--hairline); padding: 14px 22px 20px; display: flex; align-items: center; gap: 10px; position: relative; }
+  #msg-input { flex: 1; background: transparent; border: none; color: var(--phosphor); font-family: var(--font); font-size: 0.88rem; outline: none; }
+  #send-btn { background: var(--green); color: var(--void); border: none; padding: 8px 16px; cursor: pointer; font-weight: 700; }
+
+  #slash-menu { display: none; position: absolute; bottom: 100%; left: 0; right: 0; margin: 0 22px 4px; background: var(--panel); border: 1px solid var(--hairline); border-bottom: none; z-index: 10; }
+  #slash-menu .s-item { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; cursor: pointer; font-size: 0.78rem; border-bottom: 1px solid var(--hairline); }
+  #slash-menu .s-item.hover { background: rgba(57,255,106,0.06); }
+  #slash-menu .s-item .s-cmd { color: var(--green); font-weight: 600; flex-shrink: 0; }
+  #slash-menu .s-item .s-desc { color: var(--muted); }
+  #slash-menu .s-item .s-args { color: var(--amber); font-size: 0.68rem; margin-left: auto; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<aside id="rail">
+  <div class="brand">
+    <span class="tag">itt440 · network programming</span>
+    <h1>COMMAND TERMINAL</h1>
+  </div>
+  <div class="rail-section">
+    <div class="label">Active links</div>
+    <div class="link-row"><span class="pulse-dot" id="dot-py"></span><span>server-python:5001</span></div>
+    <div class="link-row"><span class="pulse-dot live"></span><span>db (mysql:3306)</span></div>
+  </div>
+  <div class="rail-section">
+    <div class="label">socket_stats</div>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="n" id="pts-py">&mdash;</div><div class="l">py_server pts</div></div>
+      <div class="stat-box"><div class="n" id="pts-c">&mdash;</div><div class="l">c_server pts</div></div>
+    </div>
+  </div>
+  <div class="rail-section">
+    <div class="label">Online users</div>
+    <div id="user-list" style="font-size:0.74rem; color: var(--muted);">querying&hellip;</div>
+  </div>
+</aside>
+
+<main id="main">
+  <div id="feed-header">
+    <span style="font-size: 0.85rem; font-weight: 700;">#global-chat</span>
+    <span style="font-size: 0.68rem; color: var(--muted);">Type / to see available commands</span>
+    <div id="name-field">
+      <span style="color: var(--green-dim); font-size: 0.7rem;">user@terminal:</span>
+      <input type="text" id="uname" placeholder="username" maxlength="32" onkeydown="if(event.key==='Enter') setUsername()">
+    </div>
+  </div>
+  <div id="feed"></div>
+  <div id="composer">
+    <span style="color: var(--green);">&rsaquo;</span>
+    <input type="text" id="msg-input" placeholder="Type a message or /command..." maxlength="500">
+    <button id="send-btn" onclick="sendMsg()">EXEC</button>
+    <div id="slash-menu"></div>
+  </div>
+</main>
+
+<script>
+var COMMANDS = [
+  { cmd: '/clear', desc: 'Clear the chat feed', args: '' },
+  { cmd: '/users', desc: 'List online users', args: '' },
+  { cmd: '/pts',   desc: 'Query server points', args: '<span class="s-args">c | py</span>' },
+  { cmd: '/help',  desc: 'Show slash command menu', args: '' }
+];
+
+var myUsername = 'WebUser';
+var feed = document.getElementById('feed');
+var input = document.getElementById('msg-input');
+var menu = document.getElementById('slash-menu');
+var menuIdx = -1;
+
+function ts() { return new Date().toTimeString().slice(0,8); }
+
+function setUsername() {
+  var el = document.getElementById('uname');
+  var val = el.value.trim();
+  if (!val) return;
+  myUsername = val;
+  el.blur();
+  fetch('/set_username?u=' + encodeURIComponent(val)).then(function(r) { return r.json(); }).then(function(d) { appendSys('identity set \u2192 ' + d.username); });
+}
+
+function getPoints(user) { fetch('/getpoints?user=' + encodeURIComponent(user)); }
+function listUsers() { fetch('/listusers'); }
+function clearMessages() { feed.innerHTML = ''; appendSys('Terminal cleared.'); }
+
+var slashCommands = {
+  '/clear': function() { clearMessages(); hideSlashMenu(); },
+  '/users': function() { listUsers(); appendSys('Querying user list...'); hideSlashMenu(); },
+  '/pts':   function(parts) {
+    var target = parts[1];
+    if (target === 'c') { getPoints('c_server'); appendSys('Querying C Server stats...'); }
+    else if (target === 'py') { getPoints('python_server'); appendSys('Querying Python Server stats...'); }
+    else appendSys('Invalid target. Use: /pts c OR /pts py');
+    hideSlashMenu();
+  },
+  '/help':  function() { input.value = '/'; input.focus(); input.dispatchEvent(new Event('input')); hideSlashMenu(); }
+};
+
+function hideSlashMenu() { menu.style.display = 'none'; menuIdx = -1; }
+
+function buildMenu(filter) {
+  var f = filter ? filter.toLowerCase() : '/';
+  var html = '', idx = 0;
+  COMMANDS.forEach(function(c) {
+    if (c.cmd.indexOf(f) !== 0) return;
+    html += '<div class="s-item" data-idx="' + idx + '"><span class="s-cmd">' + c.cmd + '</span><span class="s-desc">' + c.desc + '</span>' + c.args + '</div>';
+    idx++;
+  });
+  menu.innerHTML = html;
+  menu.style.display = idx ? 'block' : 'none';
+  menuIdx = -1;
+
+  var items = menu.querySelectorAll('.s-item');
+  for (var i = 0; i < items.length; i++) {
+    items[i].addEventListener('click', function() {
+      var raw = this.querySelector('.s-cmd').textContent;
+      input.value = raw + ' ';
+      input.focus();
+      hideSlashMenu();
+    });
+    items[i].addEventListener('mouseenter', function() {
+      menuIdx = parseInt(this.getAttribute('data-idx'));
+      var all = menu.querySelectorAll('.s-item');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('hover');
+      this.classList.add('hover');
+    });
+  }
+}
+
+function selectMenuItem() {
+  var items = menu.querySelectorAll('.s-item');
+  if (items.length === 0 || menuIdx < 0 || menuIdx >= items.length) return;
+  var raw = items[menuIdx].querySelector('.s-cmd').textContent;
+  input.value = raw + ' ';
+  input.focus();
+  hideSlashMenu();
+}
+
+function menuUp() {
+  var items = menu.querySelectorAll('.s-item');
+  if (items.length === 0) return;
+  if (menuIdx > 0) menuIdx--; else menuIdx = items.length - 1;
+  items.forEach(function(el, i) { el.classList.toggle('hover', i === menuIdx); });
+}
+
+function menuDown() {
+  var items = menu.querySelectorAll('.s-item');
+  if (items.length === 0) return;
+  if (menuIdx < items.length - 1) menuIdx++; else menuIdx = 0;
+  items.forEach(function(el, i) { el.classList.toggle('hover', i === menuIdx); });
+}
+
+input.addEventListener('input', function() {
+  var v = this.value.trim();
+  if (v.charAt(0) === '/') {
+    buildMenu(v);
+  } else {
+    hideSlashMenu();
+  }
+});
+
+input.addEventListener('keydown', function(e) {
+  if (menu.style.display === 'block') {
+    if (e.key === 'ArrowDown') { e.preventDefault(); menuDown(); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); menuUp(); return; }
+    if (e.key === 'Tab') { e.preventDefault(); selectMenuItem(); return; }
+    if (e.key === 'Escape') { hideSlashMenu(); return; }
+    if (e.key === 'Enter') {
+      if (menuIdx >= 0) { e.preventDefault(); selectMenuItem(); return; }
+    }
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    sendMsg();
+  }
+});
+
+function sendMsg() {
+  var text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  hideSlashMenu();
+
+  if (text.startsWith('/')) {
+    var parts = text.split(' ');
+    var cmd = parts[0].toLowerCase();
+    var handler = slashCommands[cmd];
+    if (handler) { handler(parts); return; }
+    appendSys('Unknown command. Type /help');
+    return;
+  }
+
+  fetch('/send', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({msg: text})
+  });
+}
+
+function appendSys(text) {
+  var row = document.createElement('div');
+  row.className = 'line sys';
+  row.innerHTML = '<span class="ts">' + ts() + '</span><span class="body" style="color:var(--amber); font-style:italic;">' + text + '</span>';
+  feed.appendChild(row);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function appendChat(username, text, when) {
+  var row = document.createElement('div');
+  var self = (username === myUsername);
+  row.className = 'line';
+  var tsText = when ? (when.slice(11,19) || when) : ts();
+  row.innerHTML = '<span class="ts">' + tsText + '</span><span class="who ' + (self ? 'self' : 'other') + '">' + username + ':</span><span class="body">' + text + '</span>';
+  feed.appendChild(row);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function handlePacket(pkt) {
+  if (pkt.type === 'chat') appendChat(pkt.username, pkt.msg, pkt.ts);
+  else if (pkt.type === 'system') appendSys(pkt.msg);
+  else if (pkt.type === 'history') (pkt.messages || []).forEach(function(m) { appendChat(m.username, m.message, m.created_at); });
+  else if (pkt.type === 'points') {
+    var d = pkt.data || {};
+    if (d.user === 'python_server') document.getElementById('pts-py').textContent = d.points || '\u2014';
+    if (d.user === 'c_server') document.getElementById('pts-c').textContent = d.points || '\u2014';
+  } else if (pkt.type === 'users') {
+    document.getElementById('user-list').textContent = (pkt.users || []).join(', ') || 'none';
+  }
+}
+
+function startSSE() {
+  var es = new EventSource('/events');
+  es.onmessage = function(e) {
+    try { handlePacket(JSON.parse(e.data)); } catch(_) {}
+  };
+  es.onerror = function() { es.close(); setTimeout(startSSE, 3000); };
+}
+
+function pollStatus() {
+  fetch('/status').then(function(r) { return r.json(); }).then(function(d) {
+    document.getElementById('dot-py').className = 'pulse-dot' + (d.connected ? ' live' : '');
+  }).catch(function(){});
+}
+
+setInterval(function(){ getPoints('python_server'); getPoints('c_server'); }, 30000);
+setInterval(pollStatus, 5000);
+startSSE();
+pollStatus();
+listUsers();
+getPoints('python_server');
+getPoints('c_server');
+</script>
+</body>
+</html>
