@@ -25,3 +25,31 @@ You must have the Docker engine running on your system before executing this pro
 2. **Build and Boot:** Execute the following command to download the base images, compile the C binaries, and start the cluster in the background:
    ```bash
    docker compose up --build -d
+
+## How to Run the Project
+
+1. **Wait for Initialization:** The MySQL database takes approximately 20 to 30 seconds to fully initialize on the first boot.
+2. **Access the Application:** Open your web browser and navigate to the primary client interface:
+   * **Primary User:** `http://localhost:8080`
+   * **Secondary User (for multi-user testing):** `http://localhost:8081`
+
+## Available Slash Commands
+
+The web interface features a custom Command Terminal. Instead of clicking buttons, users can interact with the backend API by typing these commands directly into the chat input field:
+
+* `/help` — Displays a list of all available slash commands in the terminal.
+* `/users` — Queries the Python TCP server for a live array of all currently connected usernames.
+* `/pts py` — Triggers a manual socket request to fetch the live Python server point total from the MySQL database, instantly updating the left sidebar.
+* `/pts c` — Triggers a manual socket request to fetch the live C server point total from the MySQL database, instantly updating the left sidebar.
+* `/clear` — Clears the local chat view (does not delete messages from the database).
+
+## Verifying Background Operations
+
+To prove the automated 30-second database polling is functioning correctly without UI interaction, you can view the live container logs directly in your terminal:
+
+```bash
+# Watch the Python server update the database
+docker compose logs -f server-python
+
+# Watch the C server update the database
+docker compose logs -f server-c
